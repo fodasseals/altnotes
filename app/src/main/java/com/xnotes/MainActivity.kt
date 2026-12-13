@@ -972,11 +972,23 @@ private fun EditorScreen(
         }
         val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
 
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.xnotes.ui.LocalDocumentTabs provides documentTabs,
+            com.xnotes.ui.LocalSelectDocumentTab provides { uri ->
+                guarded(editor) { openTreeFile(uri) }
+            },
+            com.xnotes.ui.LocalCloseDocumentTab provides { uri ->
+                documentTabs.close(uri)?.let { nextUri ->
+                    guarded(editor) { openTreeFile(nextUri) }
+                }
+            },
+        ) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
             contentWindowInsets = contentInsets,
         ) { inner ->
             Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
+        }
 
             // BASE LAYER: backstage is the root of the stack — always present underneath.
             com.xnotes.ui.Backstage(

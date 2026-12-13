@@ -7,10 +7,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,17 +25,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+
+val EXPLORER_SIDEBAR_WIDTH: Dp = 176.dp
+
+val LocalDocumentTabs = staticCompositionLocalOf<DocumentTabBarState?> { null }
+val LocalSelectDocumentTab = staticCompositionLocalOf<(String) -> Unit> { {} }
+val LocalCloseDocumentTab = staticCompositionLocalOf<(String) -> Unit> { {} }
 
 data class DocumentTab(
     val uri: String,
@@ -87,43 +99,63 @@ fun DocumentTabsBar(
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     modifier: Modifier = Modifier,
+    inline: Boolean = false,
 ) {
-    val visibleTabs = if (tabState.tabs.isNotEmpty()) {
+    val visibleTabs = if (inline) {
+        tabState.tabs
+    } else if (tabState.tabs.isNotEmpty()) {
         tabState.tabs
     } else {
         listOf(DocumentTab(uri = "__current__", title = "Documento"))
+    }
+    if (inline && visibleTabs.isEmpty()) {
+        Spacer(modifier = modifier.height(34.dp))
+        return
     }
     val active = tabState.activeUri ?: visibleTabs.first().uri
     val palette = LocalPalette.current
     val accent = palette.accent.toComposeColor()
     val border = palette.border.toComposeColor()
     val text = palette.text.toComposeColor()
-    val barBg = Color(0xFF1D1D21).copy(alpha = 0.94f)
+    val barBg = if (inline) Color.Transparent else Color(0xFF1D1D21).copy(alpha = 0.94f)
     val scroll = rememberScrollState()
 
-    Row(
-        modifier = modifier
+    val rowBase = if (inline) {
+        modifier
+            .height(34.dp)
+            .background(barBg)
+    } else {
+        modifier
             .zIndex(50f)
             .fillMaxWidth()
             .height(34.dp)
             .background(barBg)
             .border(0.5.dp, border.copy(alpha = 0.55f))
+    }
+
+    Row(
+        modifier = rowBase
             .horizontalScroll(scroll)
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = if (inline) 2.dp else 6.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         visibleTabs.forEach { tab ->
             val selected = tab.uri == active
-            val shape = RoundedCornerShape(7.dp)
+            val shape = RoundedCornerShape(
+                topStart = 8.dp,
+                topEnd = 8.dp,
+                bottomStart = 4.dp,
+                bottomEnd = 4.dp,
+            )
             Row(
                 modifier = Modifier
-                    .height(26.dp)
-                    .widthIn(min = 84.dp, max = 200.dp)
+                    .height(28.dp)
+                    .widthIn(min = 84.dp, max = 190.dp)
                     .clip(shape)
                     .background(if (selected) accent.copy(alpha = 0.22f) else border.copy(alpha = 0.16f))
                     .border(
-                        width = if (selected) 1.dp else 0.5.dp,
+                        width = if (selected) 1.dp else 0.6.dp,
                         color = if (selected) accent else border.copy(alpha = 0.5f),
                         shape = shape,
                     )
@@ -133,9 +165,9 @@ fun DocumentTabsBar(
                             onSelectTab(tab.uri)
                         }
                     }
-                    .padding(start = 10.dp, end = 6.dp),
+                    .padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = tab.title,
@@ -148,6 +180,7 @@ fun DocumentTabsBar(
                 )
                 Box(
                     modifier = Modifier
+                        .align(Alignment.Top)
                         .clip(RoundedCornerShape(4.dp))
                         .clickable {
                             if (tab.uri != "__current__") {
@@ -159,12 +192,67 @@ fun DocumentTabsBar(
                 ) {
                     Text(
                         text = "×",
-                        color = text.copy(alpha = 0.7f),
-                        fontSize = 13.sp,
+                        color = text.copy(alpha = 0.75f),
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ExplorerTopArea(
+    tabState: DocumentTabBarState?,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    breadcrumb: @Composable RowScope.() -> Unit,
+    filters: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            breadcrumb()
+            Spacer(modifier = Modifier.width(8.dp))
+            if (tabState != null) {
+                DocumentTabsBar(
+                    tabState = tabState,
+                    onSelectTab = onSelectTab,
+                    onCloseTab = onCloseTab,
+                    inline = true,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = filters,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions,
+            )
         }
     }
 }
