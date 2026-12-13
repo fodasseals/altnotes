@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,7 +88,12 @@ fun DocumentTabsBar(
     onCloseTab: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (tabState.tabs.isEmpty()) return
+    val visibleTabs = if (tabState.tabs.isNotEmpty()) {
+        tabState.tabs
+    } else {
+        listOf(DocumentTab(uri = "__current__", title = "Documento"))
+    }
+    val active = tabState.activeUri ?: visibleTabs.first().uri
     val palette = LocalPalette.current
     val accent = palette.accent.toComposeColor()
     val border = palette.border.toComposeColor()
@@ -97,6 +103,7 @@ fun DocumentTabsBar(
 
     Row(
         modifier = modifier
+            .zIndex(50f)
             .fillMaxWidth()
             .height(34.dp)
             .background(barBg)
@@ -106,8 +113,8 @@ fun DocumentTabsBar(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        tabState.tabs.forEach { tab ->
-            val selected = tab.uri == tabState.activeUri
+        visibleTabs.forEach { tab ->
+            val selected = tab.uri == active
             val shape = RoundedCornerShape(7.dp)
             Row(
                 modifier = Modifier
@@ -121,7 +128,7 @@ fun DocumentTabsBar(
                         shape = shape,
                     )
                     .clickable {
-                        if (!selected) {
+                        if (!selected && tab.uri != "__current__") {
                             tabState.activeUri = tab.uri
                             onSelectTab(tab.uri)
                         }
@@ -142,7 +149,11 @@ fun DocumentTabsBar(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .clickable { onCloseTab(tab.uri) }
+                        .clickable {
+                            if (tab.uri != "__current__") {
+                                onCloseTab(tab.uri)
+                            }
+                        }
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center,
                 ) {

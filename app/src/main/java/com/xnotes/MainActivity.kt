@@ -977,19 +977,7 @@ private fun EditorScreen(
             contentWindowInsets = contentInsets,
         ) { inner ->
             Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
-                if (editor.noteOpen) {
-                    com.xnotes.ui.DocumentTabsBar(
-                        tabState = documentTabs,
-                        onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
-                        onCloseTab = { uri ->
-                            val nextUri = documentTabs.close(uri)
-                            if (nextUri != null) {
-                                guarded(editor) { openTreeFile(nextUri) }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
-                }
+
             // BASE LAYER: backstage is the root of the stack — always present underneath.
             com.xnotes.ui.Backstage(
                 editor = editor,
@@ -1127,6 +1115,21 @@ private fun EditorScreen(
                 },
             )
             SplitHost(editor, actions)
+
+                            if (editor.noteOpen) {
+                    com.xnotes.ui.DocumentTabsBar(
+                        tabState = documentTabs,
+                        onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
+                        onCloseTab = { uri ->
+                            val nextUri = documentTabs.close(uri)
+                            if (nextUri != null) {
+                                guarded(editor) { openTreeFile(nextUri) }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
+
         }
     }
     if (showShareChooser) {
