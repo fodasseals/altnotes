@@ -1,5 +1,7 @@
 package com.xnotes.canvas
 
+import kotlin.math.roundToInt
+
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
