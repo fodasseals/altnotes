@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.toComposeColor
 
 data class DocumentTab(
     val uri: String,
