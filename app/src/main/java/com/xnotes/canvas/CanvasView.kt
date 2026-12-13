@@ -215,17 +215,24 @@ class CanvasView @JvmOverloads constructor(
      * exactly like the side panel's scrollbar; once a drag is live every event is consumed
      * until the finger lifts so no ink is drawn under the bar.
      */
+    private fun safeScrollbarRight(st: CanvasState, d: Float): Float {
+        val edgePx = com.xnotes.rightGestureInsetPx.toFloat().coerceIn(28f * d, 48f * d)
+        val rawRight = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW.toFloat() - edgePx)
+        val minRight = (SCROLLBAR_WIDTH_DP + 4f) * d
+        val maxRight = maxOf(minRight, st.viewportW.toFloat())
+        return rawRight.coerceIn(minRight, maxRight)
+    }
+
     private fun trackScrollbar(e: MotionEvent): Boolean {
         val st = state ?: return false
         val d = resources.displayMetrics.density
         return when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!scrollbarActive(st)) return false
-                val edgePx = maxOf(com.xnotes.rightGestureInsetPx.toFloat(), 28f * d)
                 val band = maxOf(SCROLLBAR_TOUCH_DP, 24f) * d
                 val onBand = if (st.verticalScroll) {
-                    val right = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW - edgePx)
-                    e.x >= right - band && e.x < right
+                    val right = safeScrollbarRight(st, d)
+                    e.x >= right - band && e.x < right + 6f * d
                 } else {
                     e.y >= st.viewportH - st.insetBottom - band
                 }
@@ -292,6 +299,7 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
+
     private fun commitScrollbarPosition(st: CanvasState) {
         if (st.verticalScroll) {
             st.scrollY = st.minScrollY() + scrollbarFrac * (st.maxScrollY() - st.minScrollY())
@@ -335,10 +343,14 @@ class CanvasView @JvmOverloads constructor(
         val frac = (if (scrollbarDragging) scrollbarFrac else scrollbarFraction(st)).toFloat()
         scrollbarPaint.style = Paint.Style.FILL
         scrollbarPaint.isAntiAlias = true
-        scrollbarPaint.color = (if (scrollbarDragging) st.palette.accent else st.palette.textDim).toArgb()
+        val baseColor = (if (scrollbarDragging) st.palette.accent else st.palette.textDim).toArgb()
+        scrollbarPaint.color = if (scrollbarDragging) {
+            baseColor
+        } else {
+            (baseColor and 0x00FFFFFF) or (0xC8 shl 24)
+        }
         if (st.verticalScroll) {
-            val edgePx = maxOf(com.xnotes.rightGestureInsetPx.toFloat(), 28f * d)
-            val right = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW - edgePx)
+            val right = safeScrollbarRight(st, d)
             val top = st.insetTop.toFloat() + (st.clearH.toFloat() - thumb) * frac
             canvas.drawRect(right - barW, top, right, top + thumb, scrollbarPaint)
             if (scrollbarDragging) {
