@@ -106,9 +106,21 @@ class CanvasView @JvmOverloads constructor(
 
     // Scrollbar drag state; the thumb is tracked as a fraction so fast drags don't drift.
     private var scrollbarDragging = false
+    private var scrollbarPending = false
+    private var scrollbarDownX = 0f
+    private var scrollbarDownY = 0f
     private var scrollbarFrac = 0.0
     private var scrollbarLastY = 0f
     private val scrollbarPaint = Paint()
+    private val scrollbarBadgePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val scrollbarTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+    private val scrollbarCommitRunnable = Runnable {
+        state?.let { commitScrollbarPosition(it) }
+    }
+
 
     // The page outline sits on whole device pixels, so it needs no antialiasing.
     private val borderPaint = Paint()
@@ -203,19 +215,49 @@ class CanvasView @JvmOverloads constructor(
      */
     private fun trackScrollbar(e: MotionEvent): Boolean {
         val st = state ?: return false
-        when (e.actionMasked) {
+        val d = resources.displayMetrics.density
+        return when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!scrollbarActive(st)) return false
-                val band = SCROLLBAR_TOUCH_DP * resources.displayMetrics.density
-                val onBand = if (st.verticalScroll) e.x >= st.viewportW - st.insetRight - band else e.y >= st.viewportH - st.insetBottom - band
+                val edgePx = maxOf(com.xnotes.rightGestureInsetPx.toFloat(), 28f * d)
+                val band = maxOf(SCROLLBAR_TOUCH_DP, 24f) * d
+                val onBand = if (st.verticalScroll) {
+                    val right = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW - edgePx)
+                    e.x >= right - band && e.x < right
+                } else {
+                    e.y >= st.viewportH - st.insetBottom - band
+                }
                 if (!onBand) return false
-                scrollbarDragging = true
+                scrollbarPending = true
+                scrollbarDragging = false
+                scrollbarDownX = e.x
+                scrollbarDownY = e.y
                 scrollbarLastY = if (st.verticalScroll) e.y else e.x
                 scrollbarFrac = scrollbarFraction(st)
-                requestRender()
-                return true
+                true
             }
-            MotionEvent.ACTION_MOVE -> if (scrollbarDragging) {
+            MotionEvent.ACTION_MOVE -> {
+                if (scrollbarPending) {
+                    val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                    val dx = kotlin.math.abs(e.x - scrollbarDownX)
+                    val dy = kotlin.math.abs(e.y - scrollbarDownY)
+                    if (st.verticalScroll && dx > slop && dx > dy) {
+                        scrollbarPending = false
+                        return false
+                    }
+                    if (!st.verticalScroll && dy > slop && dy > dx) {
+                        scrollbarPending = false
+                        return false
+                    }
+                    if ((st.verticalScroll && dy >= slop) || (!st.verticalScroll && dx >= slop)) {
+                        scrollbarPending = false
+                        scrollbarDragging = true
+                        scrollbarLastY = if (st.verticalScroll) e.y else e.x
+                        requestRender()
+                    }
+                    return true
+                }
+                if (!scrollbarDragging) return false
                 val pos = if (st.verticalScroll) e.y else e.x
                 val delta = pos - scrollbarLastY
                 scrollbarLastY = pos
@@ -223,52 +265,134 @@ class CanvasView @JvmOverloads constructor(
                 val travel = track - scrollbarThumb(st)
                 if (delta != 0f && travel > 0f) {
                     scrollbarFrac = (scrollbarFrac + delta / travel).coerceIn(0.0, 1.0)
-                    if (st.verticalScroll) {
-                        st.scrollY = st.minScrollY() + scrollbarFrac * (st.maxScrollY() - st.minScrollY())
-                        st.clampScroll()
-                        onScrollbarScrolled?.invoke()
-                    } else {
-                        val rows = st.rowRanges()
-                        val target = (scrollbarFrac * (rows.size - 1)).toInt().coerceIn(0, rows.lastIndex)
-                        if (target != st.currentRow) {
-                            st.goToPage(rows[target].first)
-                            onScrollbarScrolled?.invoke()
-                        }
-                    }
+                    // Aguarda 60 ms sem movimento rápido para não renderizar páginas intermediárias à toa
+                    removeCallbacks(scrollbarCommitRunnable)
+                    postDelayed(scrollbarCommitRunnable, 60L)
                     requestRender()
                 }
-                return true
+                true
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP ->
-                if (scrollbarDragging) return true // extra fingers never reach the canvas mid-drag
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (scrollbarDragging) {
+                scrollbarDragging || scrollbarPending
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!scrollbarPending && !scrollbarDragging) return false
+                removeCallbacks(scrollbarCommitRunnable)
+                val wasDragging = scrollbarDragging
+                scrollbarPending = false
                 scrollbarDragging = false
+                if (wasDragging && e.actionMasked == MotionEvent.ACTION_UP) {
+                    commitScrollbarPosition(st)
+                }
                 requestRender()
-                return true
+                true
             }
+            else -> false
         }
-        return false
     }
 
-    /** Draw the scrollbar thumb (square, dim; accent while dragged). */
+    private fun commitScrollbarPosition(st: CanvasState) {
+        if (st.verticalScroll) {
+            st.scrollY = st.minScrollY() + scrollbarFrac * (st.maxScrollY() - st.minScrollY())
+            st.clampScroll()
+            onScrollbarScrolled?.invoke()
+        } else {
+            val rows = st.rowRanges()
+            if (rows.isNotEmpty()) {
+                val target = (scrollbarFrac * (rows.size - 1)).roundToInt().coerceIn(0, rows.lastIndex)
+                if (target != st.currentRow) {
+                    st.goToPage(rows[target].first)
+                    onScrollbarScrolled?.invoke()
+                }
+            }
+        }
+    }
+
+    private fun scrollbarPageLabel(st: CanvasState): String? {
+        val total = st.document.pages.size
+        if (total <= 0) return null
+        val pageOneBased = if (st.verticalScroll) {
+            (scrollbarFrac * (total - 1)).roundToInt() + 1
+        } else {
+            val rows = st.rowRanges()
+            if (rows.isEmpty()) {
+                st.currentPageIndex() + 1
+            } else {
+                val target = (scrollbarFrac * (rows.size - 1)).roundToInt().coerceIn(0, rows.lastIndex)
+                rows[target].first + 1
+            }
+        }.coerceIn(1, total)
+        return "$pageOneBased / $total"
+    }
+
+    /** Draw the scrollbar thumb (square, dim; accent while dragged) and the live page badge. */
     private fun drawScrollbar(canvas: Canvas, st: CanvasState) {
         if (!scrollbarActive(st)) return
         val d = resources.displayMetrics.density
         val barW = SCROLLBAR_WIDTH_DP * d
         val thumb = scrollbarThumb(st)
-        val frac = scrollbarFraction(st).toFloat()
+        val frac = (if (scrollbarDragging) scrollbarFrac else scrollbarFraction(st)).toFloat()
+        scrollbarPaint.style = Paint.Style.FILL
+        scrollbarPaint.isAntiAlias = true
         scrollbarPaint.color = (if (scrollbarDragging) st.palette.accent else st.palette.textDim).toArgb()
-        // Inside the clear area, so a floating toolbar never sits on it.
-        val right = (st.viewportW - st.insetRight).toFloat()
-        val bottom = (st.viewportH - st.insetBottom).toFloat()
         if (st.verticalScroll) {
+            val edgePx = maxOf(com.xnotes.rightGestureInsetPx.toFloat(), 28f * d)
+            val right = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW - edgePx)
             val top = st.insetTop.toFloat() + (st.clearH.toFloat() - thumb) * frac
             canvas.drawRect(right - barW, top, right, top + thumb, scrollbarPaint)
+            if (scrollbarDragging) {
+                scrollbarPageLabel(st)?.let { label ->
+                    drawScrollbarPageBadge(canvas, st, label, right - barW - 10f * d, top + thumb / 2f)
+                }
+            }
         } else {
+            val bottom = (st.viewportH - st.insetBottom).toFloat()
             val left = st.insetLeft.toFloat() + (st.clearW.toFloat() - thumb) * frac
             canvas.drawRect(left, bottom - barW, left + thumb, bottom, scrollbarPaint)
+            if (scrollbarDragging) {
+                scrollbarPageLabel(st)?.let { label ->
+                    drawScrollbarPageBadge(canvas, st, label, left + thumb / 2f + 40f * d, bottom - barW - 22f * d)
+                }
+            }
         }
     }
+
+    private fun drawScrollbarPageBadge(
+        canvas: Canvas,
+        st: CanvasState,
+        label: String,
+        anchorRight: Float,
+        anchorCenterY: Float,
+    ) {
+        val d = resources.displayMetrics.density
+        scrollbarTextPaint.textSize = 13f * d
+        val textW = scrollbarTextPaint.measureText(label)
+        val padH = 12f * d
+        val padV = 7f * d
+        val fm = scrollbarTextPaint.fontMetrics
+        val pillW = textW + padH * 2f
+        val pillH = (fm.descent - fm.ascent) + padV * 2f
+        val minX = st.insetLeft.toFloat() + 8f * d
+        val maxX = (st.viewportW - st.insetRight).toFloat() - pillW - 8f * d
+        val left = (anchorRight - pillW).coerceIn(minX, maxOf(minX, maxX))
+        val minY = st.insetTop.toFloat() + 8f * d
+        val maxY = st.insetTop.toFloat() + st.clearH.toFloat() - pillH - 8f * d
+        val top = (anchorCenterY - pillH / 2f).coerceIn(minY, maxOf(minY, maxY))
+        val radius = pillH / 2f
+        val rect = android.graphics.RectF(left, top, left + pillW, top + pillH)
+
+        scrollbarBadgePaint.style = Paint.Style.FILL
+        scrollbarBadgePaint.color = android.graphics.Color.argb(232, 32, 32, 36)
+        canvas.drawRoundRect(rect, radius, radius, scrollbarBadgePaint)
+
+        scrollbarBadgePaint.style = Paint.Style.STROKE
+        scrollbarBadgePaint.strokeWidth = 1.2f * d
+        scrollbarBadgePaint.color = st.palette.accent.toArgb()
+        canvas.drawRoundRect(rect, radius, radius, scrollbarBadgePaint)
+
+        val baseline = top + padV - fm.ascent
+        canvas.drawText(label, left + padH, baseline, scrollbarTextPaint)
+    }
+
 
     /**
      * Watch the touch stream for a clean four-finger tap. Once a 4th finger lands we

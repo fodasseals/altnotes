@@ -142,6 +142,9 @@ private fun standardPenAction(action: Int): Int = when (action) {
     else -> -1
 }
 
+@Volatile
+internal var rightGestureInsetPx: Int = 0
+
 class MainActivity : ComponentActivity() {
 
     // The editor owns the fullscreen state (persisted preference, default depends on the display
@@ -280,16 +283,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyFullscreen(fullscreen: Boolean) {
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        if (fullscreen) {
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
+private fun applyFullscreen(fullscreen: Boolean) {
+    androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+        val gestureRight = insets.getInsets(WindowInsetsCompat.Type.systemGestures()).right
+        val minEdgePx = (28f * view.resources.displayMetrics.density).toInt()
+        rightGestureInsetPx = maxOf(gestureRight, minEdgePx)
+        androidx.core.view.ViewCompat.onApplyWindowInsets(view, insets)
     }
+    androidx.core.view.ViewCompat.requestApplyInsets(window.decorView)
+
+    val controller = WindowInsetsControllerCompat(window, window.decorView)
+    if (fullscreen) {
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    } else {
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+}
 }
 
 @Composable
