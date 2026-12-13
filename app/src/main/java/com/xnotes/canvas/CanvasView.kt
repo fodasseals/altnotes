@@ -216,12 +216,12 @@ class CanvasView @JvmOverloads constructor(
      * until the finger lifts so no ink is drawn under the bar.
      */
     private fun safeScrollbarRight(st: CanvasState, d: Float): Float {
-        val edgePx = com.xnotes.rightGestureInsetPx.toFloat().coerceIn(28f * d, 48f * d)
-        val rawRight = minOf((st.viewportW - st.insetRight).toFloat(), st.viewportW.toFloat() - edgePx)
-        val minRight = (SCROLLBAR_WIDTH_DP + 4f) * d
+        val rawRight = (st.viewportW - st.insetRight).toFloat()
+        val minRight = SCROLLBAR_WIDTH_DP * d
         val maxRight = maxOf(minRight, st.viewportW.toFloat())
         return rawRight.coerceIn(minRight, maxRight)
     }
+
 
     private fun trackScrollbar(e: MotionEvent): Boolean {
         val st = state ?: return false
@@ -250,15 +250,17 @@ class CanvasView @JvmOverloads constructor(
                     val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
                     val dx = kotlin.math.abs(e.x - scrollbarDownX)
                     val dy = kotlin.math.abs(e.y - scrollbarDownY)
-                    if (st.verticalScroll && dx > slop && dx > dy) {
+                    if (st.verticalScroll && dx > slop && dx >= dy) {
                         scrollbarPending = false
                         return false
                     }
-                    if (!st.verticalScroll && dy > slop && dy > dx) {
+                    if (!st.verticalScroll && dy > slop && dy >= dx) {
                         scrollbarPending = false
                         return false
                     }
-                    if ((st.verticalScroll && dy >= slop) || (!st.verticalScroll && dx >= slop)) {
+                    if ((st.verticalScroll && dy >= slop && dy > dx * 1.25f) ||
+                        (!st.verticalScroll && dx >= slop && dx > dy * 1.25f)
+                    ) {
                         scrollbarPending = false
                         scrollbarDragging = true
                         scrollbarLastY = if (st.verticalScroll) e.y else e.x

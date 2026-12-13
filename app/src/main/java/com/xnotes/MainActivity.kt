@@ -966,12 +966,30 @@ private fun EditorScreen(
     // A DOCKED keyboard lifts only the open panes (the bottom format bar rides right above it) and
     // the snackbar; Home stays put and the keyboard slides over it. A floating keyboard reports no
     // inset. Insets are consumed below so inner imePadding only adds what the bars don't cover.
-    val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
-        contentWindowInsets = contentInsets,
-    ) { inner ->
-        Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
+        val documentTabs = androidx.compose.runtime.remember { com.xnotes.ui.DocumentTabBarState() }
+        androidx.compose.runtime.LaunchedEffect(editor.currentUri) {
+            editor.currentUri?.let { documentTabs.openOrFocus(it) }
+        }
+        val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
+            contentWindowInsets = contentInsets,
+        ) { inner ->
+            Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
+                if (editor.noteOpen) {
+                    com.xnotes.ui.DocumentTabsBar(
+                        tabState = documentTabs,
+                        onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
+                        onCloseTab = { uri ->
+                            val nextUri = documentTabs.close(uri)
+                            if (nextUri != null) {
+                                guarded(editor) { openTreeFile(nextUri) }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
+                }
             // BASE LAYER: backstage is the root of the stack — always present underneath.
             com.xnotes.ui.Backstage(
                 editor = editor,
@@ -985,7 +1003,10 @@ private fun EditorScreen(
                     else importSettingsLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                 },
                 onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
-                onOpenFile = { uri -> guarded(editor) { openTreeFile(uri) } },
+                    onOpenFile = { uri ->
+                        documentTabs.openOrFocus(uri)
+                        guarded(editor) { openTreeFile(uri) }
+                    },
                 onPickRoot = { pickRootLauncher.launch(null) },
                 onShareFile = { uri -> pendingShareUri = uri; showShareChooser = true },
                 onSaveCopyFile = { uri -> pendingSaveCopyUri = uri; saveCopyLauncher.launch("${stemOf(uri)}${kindOf(uri).suffix}") },
