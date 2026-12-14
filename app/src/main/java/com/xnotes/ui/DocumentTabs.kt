@@ -117,7 +117,7 @@ fun DocumentTabsBar(
         Spacer(modifier = modifier.height(34.dp))
         return
     }
-    val active = tabState.activeUri ?: visibleTabs.first().uri
+    val active = if (inline) tabState.activeUri else (tabState.activeUri ?: visibleTabs.first().uri)
     val palette = LocalPalette.current
     val accent = palette.accent.toComposeColor()
     val border = palette.border.toComposeColor()
@@ -131,7 +131,7 @@ fun DocumentTabsBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             visibleTabs.forEach { tab ->
-                val selected = tab.uri == active
+                val selected = active != null && tab.uri == active
                 val shape = RoundedCornerShape(
                     topStart = 8.dp,
                     topEnd = 8.dp,
@@ -150,11 +150,12 @@ fun DocumentTabsBar(
                             shape = shape,
                         )
                         .clickable {
-                            if (!selected && tab.uri != "__current__") {
+                            if (tab.uri != "__current__" && (inline || !selected)) {
                                 tabState.activeUri = tab.uri
                                 onSelectTab(tab.uri)
                             }
                         }
+
                         .padding(start = 10.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),

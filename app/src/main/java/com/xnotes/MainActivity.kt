@@ -975,6 +975,7 @@ private fun EditorScreen(
         androidx.compose.runtime.CompositionLocalProvider(
             com.xnotes.ui.LocalDocumentTabs provides documentTabs,
             com.xnotes.ui.LocalSelectDocumentTab provides { uri ->
+                documentTabs.activeUri = uri
                 guarded(editor) { openTreeFile(uri) }
             },
             com.xnotes.ui.LocalCloseDocumentTab provides { uri ->
@@ -1049,10 +1050,11 @@ Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(content
 
             val actions = PaneActions(
                 onToggleFullscreen = onToggleFullscreen,
-                onOpenBackstage = {
-                    backstageView = com.xnotes.ui.BackstageView.HOME
-                    guardedAll { editor.goHomeAll() }
-                },
+onOpenBackstage = {
+    documentTabs.activeUri = null
+    backstageView = com.xnotes.ui.BackstageView.HOME
+    guardedAll { editor.goHomeAll() }
+},
                 onClosePane = { pane -> guarded(pane) { pane.goHome() } },
                 onInsertImage = { pane, at ->
                     pendingInsert = PendingInsert(pane, at)
@@ -1181,26 +1183,38 @@ Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(content
         }
     }
 
-    if (editor.noteOpen) {
+    androidx.compose.runtime.LaunchedEffect(editor.noteOpen) {
+        if (!editor.noteOpen) {
+            documentTabs.activeUri = null
+        }
+    }
+
+    if (editor.noteOpen && !fullscreen) {
         com.xnotes.ui.DocumentTabsBar(
             tabState = documentTabs,
-            onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
+            onSelectTab = { uri ->
+                documentTabs.activeUri = uri
+                guarded(editor) { openTreeFile(uri) }
+            },
             onCloseTab = { uri ->
                 val nextUri = documentTabs.close(uri)
                 if (nextUri != null) {
                     guarded(editor) { openTreeFile(nextUri) }
                 } else {
+                    documentTabs.activeUri = null
                     backstageView = com.xnotes.ui.BackstageView.HOME
                     guardedAll { editor.goHomeAll() }
                 }
             },
             onOpenExplorer = {
+                documentTabs.activeUri = null
                 backstageView = com.xnotes.ui.BackstageView.HOME
                 guardedAll { editor.goHomeAll() }
             },
             modifier = Modifier.align(Alignment.TopStart),
         )
     }
+
 
 }
 }
