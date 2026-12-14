@@ -987,8 +987,7 @@ private fun EditorScreen(
             snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
             contentWindowInsets = contentInsets,
         ) { inner ->
-            Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
-        }
+Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
 
             // BASE LAYER: backstage is the root of the stack — always present underneath.
             com.xnotes.ui.Backstage(
@@ -1128,22 +1127,22 @@ private fun EditorScreen(
             )
             SplitHost(editor, actions)
 
-                            if (editor.noteOpen) {
-                    com.xnotes.ui.DocumentTabsBar(
-                        tabState = documentTabs,
-                        onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
-                        onCloseTab = { uri ->
-                            val nextUri = documentTabs.close(uri)
-                            if (nextUri != null) {
-                                guarded(editor) { openTreeFile(nextUri) }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
+    if (editor.noteOpen) {
+        com.xnotes.ui.DocumentTabsBar(
+            tabState = documentTabs,
+            onSelectTab = { uri -> guarded(editor) { openTreeFile(uri) } },
+            onCloseTab = { uri ->
+                val nextUri = documentTabs.close(uri)
+                if (nextUri != null) {
+                    guarded(editor) { openTreeFile(nextUri) }
                 }
-
-        }
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
+}
+}
+}
     if (showShareChooser) {
         val shareUri = pendingShareUri
         // Remembered because resolving the kind is a SAF query, and this is composition.
