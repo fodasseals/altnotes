@@ -1127,6 +1127,60 @@ Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(content
             )
             SplitHost(editor, actions)
 
+    androidx.compose.runtime.DisposableEffect(fullscreen) {
+        val activity = context as? android.app.Activity
+        val window = activity?.window
+        val decorView = window?.decorView
+        if (window == null || decorView == null || !fullscreen) {
+            onDispose { }
+        } else {
+            val controller = androidx.core.view.WindowCompat.getInsetsController(window, decorView)
+            val hideBars = Runnable {
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+            hideBars.run()
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decorView) { view, insets ->
+                val barsVisible =
+                    insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars()) ||
+                        insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                if (barsVisible) {
+                    decorView.removeCallbacks(hideBars)
+                    decorView.postDelayed(hideBars, 1500L)
+                }
+                androidx.core.view.ViewCompat.onApplyWindowInsets(view, insets)
+            }
+            onDispose {
+                decorView.removeCallbacks(hideBars)
+                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(decorView, null)
+            }
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(fullscreen) {
+        if (!fullscreen) return@LaunchedEffect
+        val activity = context as? android.app.Activity ?: return@LaunchedEffect
+        val window = activity.window ?: return@LaunchedEffect
+        val decorView = window.decorView
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, decorView)
+        while (true) {
+            kotlinx.coroutines.delay(1200L)
+            val rootInsets = androidx.core.view.ViewCompat.getRootWindowInsets(decorView)
+            val barsVisible = rootInsets != null && (
+                rootInsets.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars()) ||
+                    rootInsets.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                )
+            if (barsVisible) {
+                controller.systemBarsBehavior =
+                    androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                controller.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+
     if (editor.noteOpen) {
         com.xnotes.ui.DocumentTabsBar(
             tabState = documentTabs,
@@ -1135,11 +1189,19 @@ Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(content
                 val nextUri = documentTabs.close(uri)
                 if (nextUri != null) {
                     guarded(editor) { openTreeFile(nextUri) }
+                } else {
+                    backstageView = com.xnotes.ui.BackstageView.HOME
+                    guardedAll { editor.goHomeAll() }
                 }
             },
-            modifier = Modifier.align(Alignment.TopCenter),
+            onOpenExplorer = {
+                backstageView = com.xnotes.ui.BackstageView.HOME
+                guardedAll { editor.goHomeAll() }
+            },
+            modifier = Modifier.align(Alignment.TopStart),
         )
     }
+
 }
 }
 }
