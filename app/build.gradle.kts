@@ -51,7 +51,14 @@ android {
         versionCode = ciVersionCode ?: 69
         versionName = "0.9.7"
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            // CI builds target the owner's tablet (arm64) only: compiling the
+            // native code for three ABIs pushed the GitHub Actions build past
+            // its 15-minute timeout. Local/release builds keep every ABI.
+            abiFilters += if (System.getenv("GITHUB_ACTIONS") == "true") {
+                listOf("arm64-v8a")
+            } else {
+                listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
         }
         externalNativeBuild {
             cmake {
