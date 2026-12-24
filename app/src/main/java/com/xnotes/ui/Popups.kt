@@ -1195,6 +1195,23 @@ fun ViewMenuPopup(editor: Editor, onDismiss: () -> Unit) {
 
             ToggleRow(stringResource(R.string.caption_scrollbar), vs.scrollbar) { setScrollbar(it) }
 
+            Spacer(Modifier.size(10.dp))
+            StyleCaption(stringResource(R.string.caption_pen_hover_scroll))
+            ToggleRow(stringResource(R.string.caption_pen_hover_scroll_edges), editor.hoverEdgeScroll) {
+                editor.setHoverEdgeScrollPref(it, editor.hoverEdgeScrollSpeed)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ModeChip(stringResource(R.string.speed_normal), editor.hoverEdgeScrollSpeed == "normal") {
+                    editor.setHoverEdgeScrollPref(editor.hoverEdgeScroll, "normal")
+                }
+                ModeChip(stringResource(R.string.speed_fast), editor.hoverEdgeScrollSpeed == "fast") {
+                    editor.setHoverEdgeScrollPref(editor.hoverEdgeScroll, "fast")
+                }
+                ModeChip(stringResource(R.string.speed_turbo), editor.hoverEdgeScrollSpeed == "turbo") {
+                    editor.setHoverEdgeScrollPref(editor.hoverEdgeScroll, "turbo")
+                }
+            }
+
             Spacer(Modifier.size(8.dp))
             if (showDefaultRow && overrides != ViewOverrides()) {
                 // The checkbox's 48dp touch frame insets the drawn box; pull the row back to align it.

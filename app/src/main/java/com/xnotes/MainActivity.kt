@@ -1579,25 +1579,6 @@ private fun EditorPane(
                         .background((if (focused) palette.accent else palette.border).toComposeColor()),
                 )
             }
-            // Document tabs ride above the toolbar while a document is open, and hide in
-            // in-app fullscreen. (The window fullscreen flag is always on; inAppFullscreen
-            // is the one the toolbar toggle drives.)
-            val tabState = com.xnotes.ui.LocalDocumentTabs.current
-            if (editor.pane == com.xnotes.ui.Pane.PRIMARY && editor.noteOpen &&
-                !editor.inAppFullscreen && tabState != null && tabState.tabs.isNotEmpty()
-            ) {
-                val onSelectTab = com.xnotes.ui.LocalSelectDocumentTab.current
-                val onCloseTab = com.xnotes.ui.LocalCloseDocumentTab.current
-                com.xnotes.ui.DocumentTabsBar(
-                    tabState = tabState,
-                    onSelectTab = onSelectTab,
-                    onCloseTab = onCloseTab,
-                    inline = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(palette.surface.toComposeColor()),
-                )
-            }
             if (editor.canvasOpen) {
                 val canvas = editor.infinite
                 val bar: @Composable () -> Unit = {
@@ -1692,6 +1673,7 @@ private fun EditorPane(
                             com.xnotes.ui.FlowTableMenu(editor)
                             com.xnotes.ui.TableChrome(editor)
                             ZoomLockHint(editor)
+                            com.xnotes.ui.EdgeScrollIndicator(editor)
                         }
                     }
                 }

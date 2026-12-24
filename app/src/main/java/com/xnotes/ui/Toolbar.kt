@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -59,6 +60,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -163,82 +165,111 @@ fun Toolbar(
 
     Column(Modifier.fillMaxWidth()) {
         // 1. BARRA DE TÍTULO SUPERIOR (Oculta quando a Tela Cheia está ativa)
+        // As abas dos documentos moram nesta linha, centralizadas entre o título e os
+        // ícones da direita. Em retrato (linha estreita) o título encurta e os ícones
+        // ficam mais juntinhos, para sobrar espaço para as abas.
         if (!editor.inAppFullscreen) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .background(palette.surface.toComposeColor())
-                    .padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
-                Text(
-                    text = if (editor.state.document.displayName == null && editor.state.document.path == null)
-                        stringResource(R.string.untitled) else editor.title,
-                    color = palette.text.toComposeColor(),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .clickable { renaming = true }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
-
-                var jumpOpen by remember { mutableStateOf(false) }
-                Box {
-                    Tooltip(stringResource(R.string.title_go_to_page)) {
-                        PageCounter(
-                            editor.pageIndex + 1,
-                            editor.pageCount,
-                            Modifier
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .clickable { jumpOpen = true },
-                        )
-                    }
-                    if (jumpOpen) PageJumpPopup(editor) { jumpOpen = false }
-                }
-
-                // Botão Modo Leitura (livro)
-                ToolbarIcon(
-                    icon = XnotesIcons.pages,
-                    contentDescription = if (readingMode) "Sair do modo leitura" else "Modo leitura",
-                    active = readingMode,
-                ) {
-                    readingMode = !readingMode
-                    if (readingMode) {
-                        editor.selectTool(Tool.PAN)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val compact = maxWidth < 760.dp
+                val tabState = LocalDocumentTabs.current
+                val showTabs = editor.pane == Pane.PRIMARY && editor.noteOpen &&
+                    tabState != null && tabState.tabs.isNotEmpty()
+                CompositionLocalProvider(
+                    LocalBar provides if (compact) {
+                        BarMetrics(34.dp, 28.dp, 19.dp, 24.dp, 20.dp, 11.sp)
                     } else {
-                        editor.selectTool(lastPenTool)
+                        LocalBar.current
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .background(palette.surface.toComposeColor())
+                            .padding(horizontal = if (compact) 2.dp else 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
+                        Text(
+                            text = if (editor.state.document.displayName == null && editor.state.document.path == null)
+                                stringResource(R.string.untitled) else editor.title,
+                            color = palette.text.toComposeColor(),
+                            fontSize = if (compact) 14.sp else 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = if (compact) 104.dp else 230.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clickable { renaming = true }
+                                .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = 4.dp),
+                        )
+
+                        if (showTabs && tabState != null) {
+                            TitleTabsStrip(
+                                tabState = tabState,
+                                onSelectTab = LocalSelectDocumentTab.current,
+                                onCloseTab = LocalCloseDocumentTab.current,
+                                onNewTab = onOpenBackstage,
+                                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+
+                        var jumpOpen by remember { mutableStateOf(false) }
+                        Box {
+                            Tooltip(stringResource(R.string.title_go_to_page)) {
+                                PageCounter(
+                                    editor.pageIndex + 1,
+                                    editor.pageCount,
+                                    Modifier
+                                        .clip(MaterialTheme.shapes.extraSmall)
+                                        .clickable { jumpOpen = true },
+                                )
+                            }
+                            if (jumpOpen) PageJumpPopup(editor) { jumpOpen = false }
+                        }
+
+                        // Botão Modo Leitura (livro)
+                        ToolbarIcon(
+                            icon = XnotesIcons.pages,
+                            contentDescription = if (readingMode) "Sair do modo leitura" else "Modo leitura",
+                            active = readingMode,
+                        ) {
+                            readingMode = !readingMode
+                            if (readingMode) {
+                                editor.selectTool(Tool.PAN)
+                            } else {
+                                editor.selectTool(lastPenTool)
+                            }
+                        }
+
+                        StylesButton(editor, onImportTemplate)
+                        ToolbarIcon(
+                            icon = ZoomLockIcon,
+                            contentDescription = if (editor.zoomLocked) "Destravar zoom" else "Travar zoom",
+                            active = editor.zoomLocked,
+                        ) { editor.toggleZoomLock() }
+
+                        ViewButton(editor)
+                        ToolbarIcon(
+                            XnotesIcons.sidebar,
+                            stringResource(R.string.side_panel),
+                            active = editor.sidebarVisible,
+                            shortcut = Keys.SIDEBAR,
+                        ) { editor.toggleSidebar() }
+                        ToolbarIcon(
+                            XnotesIcons.fullscreen,
+                            stringResource(R.string.toolbar_fullscreen),
+                            active = editor.inAppFullscreen,
+                            shortcut = Keys.FULLSCREEN,
+                        ) { editor.toggleFullscreen() }
+
+                        if (onClosePane != null) {
+                            ClosePaneButton(onClosePane)
+                        }
                     }
-                }
-
-                StylesButton(editor, onImportTemplate)
-ToolbarIcon(
-    icon = ZoomLockIcon,
-    contentDescription = if (editor.zoomLocked) "Destravar zoom" else "Travar zoom",
-    active = editor.zoomLocked,
-) { editor.toggleZoomLock() }
-
-                ViewButton(editor)
-                ToolbarIcon(
-                    XnotesIcons.sidebar,
-                    stringResource(R.string.side_panel),
-                    active = editor.sidebarVisible,
-                    shortcut = Keys.SIDEBAR,
-                ) { editor.toggleSidebar() }
-                ToolbarIcon(
-                    XnotesIcons.fullscreen,
-                    stringResource(R.string.toolbar_fullscreen),
-                    active = editor.inAppFullscreen,
-                    shortcut = Keys.FULLSCREEN,
-                ) { editor.toggleFullscreen() }
-
-                if (onClosePane != null) {
-                    ClosePaneButton(onClosePane)
                 }
             }
         }
@@ -821,6 +852,55 @@ private fun ViewButton(editor: Editor) {
     Box {
         ToolbarIcon(XnotesIcons.view, stringResource(R.string.toolbar_view)) { open = true }
         if (open) ViewMenuPopup(editor) { open = false }
+    }
+}
+
+/**
+ * While the hovering pen edge-scrolls the document, a soft glow and arrow at that edge show
+ * the direction and how hard it is scrolling, so the pen distance can be dosed by eye.
+ * Purely visual: it never takes touches.
+ */
+@Composable
+fun EdgeScrollIndicator(editor: Editor) {
+    val v = editor.edgeScrollIndicator
+    if (v == 0f) return
+    val palette = LocalPalette.current
+    val accent = palette.accent.toComposeColor()
+    val down = v > 0f
+    val strength = abs(v).coerceIn(0f, 1f)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .align(if (down) Alignment.BottomCenter else Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(64.dp)
+                .background(
+                    Brush.verticalGradient(
+                        if (down) {
+                            listOf(androidx.compose.ui.graphics.Color.Transparent, accent.copy(alpha = 0.28f * strength))
+                        } else {
+                            listOf(accent.copy(alpha = 0.28f * strength), androidx.compose.ui.graphics.Color.Transparent)
+                        },
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .align(if (down) Alignment.BottomCenter else Alignment.TopCenter)
+                .padding(vertical = 10.dp)
+                .size(34.dp)
+                .alpha(0.35f + 0.65f * strength)
+                .clip(CircleShape)
+                .background(palette.surface.toComposeColor().copy(alpha = 0.85f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (down) "▼" else "▲",
+                color = accent,
+                fontSize = (13 + 7 * strength).sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 

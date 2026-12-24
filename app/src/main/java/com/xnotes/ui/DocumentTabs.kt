@@ -1,9 +1,11 @@
 package com.xnotes.ui
 
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -32,7 +36,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -72,6 +78,12 @@ class DocumentTabBarState {
     val tabs = mutableStateListOf<DocumentTab>()
     var activeUri by mutableStateOf<String?>(null)
 
+    /** Recently closed tabs, most recent last; long-pressing "+" reopens the latest. */
+    private val closedTabs = mutableListOf<DocumentTab>()
+
+    fun popLastClosed(): DocumentTab? =
+        if (closedTabs.isEmpty()) null else closedTabs.removeAt(closedTabs.lastIndex)
+
     fun openOrFocus(uri: String, title: String = tabTitleFromUri(uri)) {
         val existing = tabs.indexOfFirst { it.uri == uri }
         if (existing >= 0) {
@@ -89,6 +101,8 @@ class DocumentTabBarState {
         val idx = tabs.indexOfFirst { it.uri == uri }
         if (idx < 0) return null
         val wasActive = activeUri == uri
+        closedTabs.add(tabs[idx])
+        if (closedTabs.size > 10) closedTabs.removeAt(0)
         tabs.removeAt(idx)
         if (!wasActive) return null
         val next = tabs.getOrNull(idx.coerceAtMost(tabs.lastIndex))?.uri
@@ -247,6 +261,163 @@ fun DocumentTabsBar(
                 }
             }
             tabsList(Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+/**
+ * The tabs as they sit in the document's title row: centred in the space between the title
+ * and the row's icons. Tabs share the width evenly, shrinking as more open (Chrome-style);
+ * once they reach their minimum width the strip scrolls sideways instead, with a fade at
+ * whichever end hides more tabs. The active tab is scrolled back into view whenever it
+ * changes. "+" at the end opens the explorer to pick another document; long-pressing it
+ * reopens the most recently closed tab.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TitleTabsStrip(
+    tabState: DocumentTabBarState,
+    onSelectTab: (String) -> Unit,
+    onCloseTab: (String) -> Unit,
+    onNewTab: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalPalette.current
+    val accent = palette.accent.toComposeColor()
+    val border = palette.border.toComposeColor()
+    val text = palette.text.toComposeColor()
+    val surface = palette.surface.toComposeColor()
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val tabs = tabState.tabs
+    val active = tabState.activeUri
+
+    BoxWithConstraints(modifier = modifier.height(36.dp)) {
+        val spacing = 5.dp
+        val plusWidth = 30.dp
+        val count = tabs.size.coerceAtLeast(1)
+        // Every tab gets an equal share of what's left after the "+"; the share is capped
+        // wide for few tabs and floored so titles stay recognisable, scrolling past that.
+        val tabWidth = ((maxWidth - plusWidth - spacing) / count - spacing)
+            .coerceIn(64.dp, 190.dp)
+
+        LaunchedEffect(active, tabWidth, maxWidth, tabs.size) {
+            val idx = tabs.indexOfFirst { it.uri == active }
+            if (idx >= 0 && scroll.maxValue in 1 until Int.MAX_VALUE) {
+                val centre = with(density) {
+                    (spacing + idx * (tabWidth + spacing) + tabWidth / 2 - maxWidth / 2).toPx()
+                }
+                scroll.animateScrollTo(centre.toInt().coerceIn(0, scroll.maxValue))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(scroll),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.widthIn(min = maxWidth),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { tab ->
+                    val selected = tab.uri == active
+                    val shape = RoundedCornerShape(
+                        topStart = 8.dp,
+                        topEnd = 8.dp,
+                        bottomStart = 4.dp,
+                        bottomEnd = 4.dp,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .width(tabWidth)
+                            .height(30.dp)
+                            .clip(shape)
+                            .background(if (selected) accent.copy(alpha = 0.22f) else border.copy(alpha = 0.16f))
+                            .border(
+                                width = if (selected) 1.dp else 0.6.dp,
+                                color = if (selected) accent else border.copy(alpha = 0.5f),
+                                shape = shape,
+                            )
+                            .clickable {
+                                tabState.activeUri = tab.uri
+                                onSelectTab(tab.uri)
+                            }
+                            .padding(start = 10.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = tab.title,
+                            color = if (selected) text else text.copy(alpha = 0.72f),
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Top)
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onCloseTab(tab.uri) }
+                                .padding(horizontal = 4.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "×",
+                                color = text.copy(alpha = 0.75f),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(spacing))
+                }
+                Box(
+                    modifier = Modifier
+                        .width(plusWidth)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(
+                            onClick = onNewTab,
+                            onLongClick = {
+                                tabState.popLastClosed()?.let { closed ->
+                                    tabState.activeUri = closed.uri
+                                    onSelectTab(closed.uri)
+                                }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        color = text.copy(alpha = 0.8f),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+
+        // Fades marking that the strip continues past that end.
+        if (scroll.canScrollBackward) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .width(26.dp)
+                    .fillMaxHeight()
+                    .background(Brush.horizontalGradient(listOf(surface, Color.Transparent))),
+            )
+        }
+        if (scroll.canScrollForward) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(26.dp)
+                    .fillMaxHeight()
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, surface))),
+            )
         }
     }
 }

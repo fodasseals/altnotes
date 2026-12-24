@@ -121,6 +121,11 @@
     <string name="filter_screen">Tela (Screen)</string>
     <string name="caption_keep_images">Não aplicar filtro nas imagens</string>
     <string name="caption_scrollbar">Barra de rolagem</string>
+    <string name="caption_pen_hover_scroll">Rolagem com a caneta pairando</string>
+    <string name="caption_pen_hover_scroll_edges">Rolar nas bordas</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Rápida</string>
+    <string name="speed_turbo">Turbo</string>
     <string name="default_for_all_notes">Padrão para todas as notas</string>
     <string name="off">Desativado</string>
     <string name="title_go_to_page">Ir para a página</string>

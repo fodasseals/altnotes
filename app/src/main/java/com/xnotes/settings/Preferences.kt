@@ -44,6 +44,10 @@ data class Preferences(
     val penButtonTool: String = "eraser",
     /** Whether the side-button tool also activates during hover (no contact needed); eraser/pan only. */
     val penButtonHover: Boolean = false,
+    /** Whether a hovering stylus near the top/bottom canvas edge scrolls the document. */
+    val hoverEdgeScroll: Boolean = true,
+    /** Hover edge-scroll speed: "normal" | "fast" (default) | "turbo". */
+    val hoverEdgeScrollSpeed: String = "fast",
     val mouseRightButton: String = "pan",
     val mouseMiddleButton: String = "pan",
     /** Action mapped to a clean two-finger tap; "none" (default) disables it. */
@@ -145,6 +149,8 @@ data class Preferences(
         .put("detect_shapes", detectShapes)
         .put("pen_button_tool", penButtonTool)
         .put("pen_button_hover", penButtonHover)
+        .put("hover_edge_scroll", hoverEdgeScroll)
+        .put("hover_edge_scroll_speed", hoverEdgeScrollSpeed)
         .put("mouse_right_button", mouseRightButton)
         .put("mouse_middle_button", mouseMiddleButton)
         .put("two_finger_tap", twoFingerTap)
@@ -271,6 +277,9 @@ data class Preferences(
                 detectShapes = o.optBoolean("detect_shapes", true),
                 penButtonTool = o.optString("pen_button_tool", "eraser").ifEmpty { "eraser" },
                 penButtonHover = o.optBoolean("pen_button_hover", false),
+                hoverEdgeScroll = o.optBoolean("hover_edge_scroll", true),
+                hoverEdgeScrollSpeed = o.optString("hover_edge_scroll_speed", "fast")
+                    .let { if (it == "normal" || it == "turbo") it else "fast" },
                 mouseRightButton = o.optString("mouse_right_button", "pan").ifEmpty { "pan" },
                 mouseMiddleButton = o.optString("mouse_middle_button", "pan").ifEmpty { "pan" },
                 twoFingerTap = tapAction("two_finger_tap"),

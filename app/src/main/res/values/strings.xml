@@ -123,6 +123,11 @@
     <string name="filter_screen">Screen</string>
     <string name="caption_keep_images">Don\'t filter images</string>
     <string name="caption_scrollbar">Scrollbar</string>
+    <string name="caption_pen_hover_scroll">Scrolling with the hovering pen</string>
+    <string name="caption_pen_hover_scroll_edges">Scroll at the edges</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
+    <string name="speed_turbo">Turbo</string>
     <string name="default_for_all_notes">Default for all notes</string>
     <string name="off">Off</string>
     <string name="title_go_to_page">Go to page</string>

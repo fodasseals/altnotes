@@ -2790,6 +2790,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowText.highlight = { toolbarInk() }
         controller.penButtonTool = if (p.penButtonTool == "none") null else (Tool.fromId(p.penButtonTool) ?: Tool.ERASER)
         controller.penButtonHover = p.penButtonHover
+        controller.hoverEdgeScrollEnabled = p.hoverEdgeScroll
+        controller.hoverEdgeScrollSpeedFactor = when (p.hoverEdgeScrollSpeed) {
+            "normal" -> 1.0
+            "turbo" -> 2.2
+            else -> 1.5
+        }
+        controller.onEdgeScrollIndicator = { v -> if (edgeScrollIndicator != v) edgeScrollIndicator = v }
         controller.mouseRightButton = p.mouseRightButton
 controller.mouseMiddleButton = p.mouseMiddleButton
 controller.onMouseAction = { act -> dispatchTapGesture(act) }
@@ -2801,6 +2808,34 @@ controller.onMouseAction = { act -> dispatchTapGesture(act) }
             .coerceAtLeast(state.minZoom)
         state.clampZoomToLimits()
         state.relayout()
+    }
+
+    /** Hover edge scroll (pen hovering at the canvas edges), toggled in the View menu. */
+    var hoverEdgeScroll by mutableStateOf(settings.prefs.hoverEdgeScroll)
+        private set
+    var hoverEdgeScrollSpeed by mutableStateOf(settings.prefs.hoverEdgeScrollSpeed)
+        private set
+
+    /** Signed hover edge-scroll intensity for the on-canvas indicator: -1..1, 0 = idle. */
+    var edgeScrollIndicator by mutableStateOf(0f)
+
+    /** Set the hover edge-scroll preference, applying it to both panes and persisting it. */
+    fun setHoverEdgeScrollPref(on: Boolean, speed: String) {
+        settings = settings.copy(
+            prefs = settings.prefs.copy(hoverEdgeScroll = on, hoverEdgeScrollSpeed = speed),
+        )
+        settingsRepo.save(settings)
+        for (editor in listOfNotNull(this, sibling)) {
+            editor.hoverEdgeScroll = on
+            editor.hoverEdgeScrollSpeed = speed
+            editor.controller.hoverEdgeScrollEnabled = on
+            editor.controller.hoverEdgeScrollSpeedFactor = when (speed) {
+                "normal" -> 1.0
+                "turbo" -> 2.2
+                else -> 1.5
+            }
+            if (!on) editor.edgeScrollIndicator = 0f
+        }
     }
 
     /** Whether typed markdown markers convert; the text tool's config popup toggles it. */
