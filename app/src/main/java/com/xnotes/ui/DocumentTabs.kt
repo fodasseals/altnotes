@@ -293,6 +293,7 @@ fun TitleTabsStrip(
     val active = tabState.activeUri
 
     BoxWithConstraints(modifier = modifier.height(36.dp)) {
+        val stripWidth = maxWidth
         val spacing = 5.dp
         val plusWidth = 30.dp
         val count = tabs.size.coerceAtLeast(1)
@@ -305,7 +306,7 @@ fun TitleTabsStrip(
             val idx = tabs.indexOfFirst { it.uri == active }
             if (idx >= 0 && scroll.maxValue in 1 until Int.MAX_VALUE) {
                 val centre = with(density) {
-                    (spacing + idx * (tabWidth + spacing) + tabWidth / 2 - maxWidth / 2).toPx()
+                    (spacing + (tabWidth + spacing) * idx.toFloat() + tabWidth / 2 - stripWidth / 2).toPx()
                 }
                 scroll.animateScrollTo(centre.toInt().coerceIn(0, scroll.maxValue))
             }
@@ -316,7 +317,7 @@ fun TitleTabsStrip(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.widthIn(min = maxWidth),
+                modifier = Modifier.widthIn(min = stripWidth),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
