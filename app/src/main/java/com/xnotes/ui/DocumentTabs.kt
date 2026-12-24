@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +60,7 @@ val LocalCloseDocumentTab = staticCompositionLocalOf<(String) -> Unit> { {} }
 data class DocumentTab(
     val uri: String,
     val title: String,
+    val pinned: Boolean = false,
 )
 
 fun tabTitleFromUri(uri: String): String {
@@ -84,7 +87,69 @@ class DocumentTabBarState {
     fun popLastClosed(): DocumentTab? =
         if (closedTabs.isEmpty()) null else closedTabs.removeAt(closedTabs.lastIndex)
 
+    /** Pin/unpin a tab; pinned tabs sit first and stay narrow. */
+    fun togglePin(uri: String) {
+        val idx = tabs.indexOfFirst { it.uri == uri }
+        if (idx < 0) return
+        tabs[idx] = tabs[idx].copy(pinned = !tabs[idx].pinned)
+        val sorted = tabs.sortedByDescending { it.pinned }
+        tabs.clear(); tabs.addAll(sorted)
+    }
+
+    /** Close every tab except [uri] and the pinned ones. */
+    fun closeOthers(uri: String) {
+        val keep = tabs.filter { it.uri == uri || it.pinned }
+        closedTabs.addAll(tabs.filter { it.uri != uri && !it.pinned })
+        if (closedTabs.size > 10) repeat(closedTabs.size - 10) { closedTabs.removeAt(0) }
+        tabs.clear(); tabs.addAll(keep)
+        if (activeUri != null && tabs.none { it.uri == activeUri }) activeUri = uri
+    }
+
+    /** Move a tab one place left (-1) or right (+1), staying inside its pinned group. */
+    fun move(uri: String, direction: Int) {
+        val idx = tabs.indexOfFirst { it.uri == uri }
+        val target = idx + direction
+        if (idx < 0 || target !in tabs.indices) return
+        if (tabs[idx].pinned != tabs[target].pinned) return
+        val tab = tabs.removeAt(idx)
+        tabs.add(target, tab)
+    }
+
+    /** Serialise for restoring the strip on the next launch (one tab per line). */
+    fun serialize(): String = tabs.joinToString("\n") { tab ->
+        listOf(
+            android.net.Uri.encode(tab.uri),
+            android.net.Uri.encode(tab.title),
+            if (tab.pinned) "1" else "0",
+            if (tab.uri == activeUri) "1" else "0",
+        ).joinToString("|")
+    }
+
+    /** Restore a strip saved by [serialize]; raw PDF tabs are dropped (they re-import). */
+    fun restore(saved: String?) {
+        if (saved.isNullOrBlank() || tabs.isNotEmpty()) return
+        saved.lineSequence().forEach { line ->
+            val parts = line.split("|")
+            if (parts.size < 2) return@forEach
+            val uri = android.net.Uri.decode(parts[0])
+            if (uri.lowercase().endsWith(".pdf")) return@forEach
+            tabs.add(
+                DocumentTab(
+                    uri = uri,
+                    title = android.net.Uri.decode(parts[1]),
+                    pinned = parts.getOrNull(2) == "1",
+                ),
+            )
+            if (parts.getOrNull(3) == "1") activeUri = uri
+        }
+    }
+
     fun openOrFocus(uri: String, title: String = tabTitleFromUri(uri)) {
+        // A raw PDF tab for the same document (from before the duplicate-tab fix) would
+        // re-import on tap; the opened note's tab replaces it.
+        if (!uri.lowercase().endsWith(".pdf")) {
+            tabs.removeAll { it.uri.lowercase().endsWith(".pdf") && it.title == title }
+        }
         val existing = tabs.indexOfFirst { it.uri == uri }
         if (existing >= 0) {
             if (tabs[existing].title.isBlank() && title.isNotBlank()) {
@@ -265,6 +330,16 @@ fun DocumentTabsBar(
     }
 }
 
+/** A small mark telling the document kind apart at a glance in the tab strip. */
+private fun tabGlyph(uri: String): String {
+    val lower = uri.lowercase()
+    return when {
+        lower.contains(".pdf") -> "📄"
+        lower.contains(".xcanvas") -> "▦"
+        else -> "✎"
+    }
+}
+
 /**
  * The tabs as they sit in the document's title row: centred in the space between the title
  * and the row's icons. Tabs share the width evenly, shrinking as more open (Chrome-style);
@@ -296,11 +371,15 @@ fun TitleTabsStrip(
         val stripWidth = maxWidth
         val spacing = 5.dp
         val plusWidth = 30.dp
-        val count = tabs.size.coerceAtLeast(1)
-        // Every tab gets an equal share of what's left after the "+"; the share is capped
-        // wide for few tabs and floored so titles stay recognisable, scrolling past that.
-        val tabWidth = ((maxWidth - plusWidth - spacing) / count - spacing)
+        val pinnedWidth = 46.dp
+        val pinnedCount = tabs.count { it.pinned }
+        val count = (tabs.size - pinnedCount).coerceAtLeast(1)
+        // Every unpinned tab gets an equal share of what's left after the "+" and the
+        // pinned tabs; the share is capped wide for few tabs and floored so titles stay
+        // recognisable, scrolling past that.
+        val tabWidth = ((stripWidth - plusWidth - spacing - (pinnedWidth + spacing) * pinnedCount.toFloat()) / count - spacing)
             .coerceIn(64.dp, 190.dp)
+        var menuFor by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(active, tabWidth, maxWidth, tabs.size) {
             val idx = tabs.indexOfFirst { it.uri == active }
@@ -329,9 +408,10 @@ fun TitleTabsStrip(
                         bottomStart = 4.dp,
                         bottomEnd = 4.dp,
                     )
+                    Box {
                     Row(
                         modifier = Modifier
-                            .width(tabWidth)
+                            .width(if (tab.pinned) pinnedWidth else tabWidth)
                             .height(30.dp)
                             .clip(shape)
                             .background(if (selected) accent.copy(alpha = 0.22f) else border.copy(alpha = 0.16f))
@@ -340,15 +420,23 @@ fun TitleTabsStrip(
                                 color = if (selected) accent else border.copy(alpha = 0.5f),
                                 shape = shape,
                             )
-                            .clickable {
-                                tabState.activeUri = tab.uri
-                                onSelectTab(tab.uri)
-                            }
-                            .padding(start = 10.dp, end = 4.dp),
+                            .combinedClickable(
+                                onClick = {
+                                    tabState.activeUri = tab.uri
+                                    onSelectTab(tab.uri)
+                                },
+                                onLongClick = { menuFor = tab.uri },
+                            )
+                            .padding(start = if (tab.pinned) 4.dp else 10.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
+                            text = if (tab.pinned) "📌" else tabGlyph(tab.uri),
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                        if (!tab.pinned) Text(
                             text = tab.title,
                             color = if (selected) text else text.copy(alpha = 0.72f),
                             fontSize = 12.sp,
@@ -357,7 +445,7 @@ fun TitleTabsStrip(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Box(
+                        if (!tab.pinned) Box(
                             modifier = Modifier
                                 .align(Alignment.Top)
                                 .clip(RoundedCornerShape(4.dp))
@@ -372,6 +460,32 @@ fun TitleTabsStrip(
                                 fontWeight = FontWeight.Medium,
                             )
                         }
+                    }
+                    DropdownMenu(
+                        expanded = menuFor == tab.uri,
+                        onDismissRequest = { menuFor = null },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (tab.pinned) "Desafixar aba" else "Fixar aba") },
+                            onClick = { menuFor = null; tabState.togglePin(tab.uri) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Mover para a esquerda") },
+                            onClick = { menuFor = null; tabState.move(tab.uri, -1) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Mover para a direita") },
+                            onClick = { menuFor = null; tabState.move(tab.uri, 1) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Fechar as outras abas") },
+                            onClick = { menuFor = null; tabState.closeOthers(tab.uri) },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Fechar aba") },
+                            onClick = { menuFor = null; onCloseTab(tab.uri) },
+                        )
+                    }
                     }
                     Spacer(Modifier.width(spacing))
                 }

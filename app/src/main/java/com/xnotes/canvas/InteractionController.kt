@@ -316,6 +316,11 @@ var onMouseAction: ((String) -> Unit)? = null
     var hoverEdgeScrollSpeedFactor = 1.5
     /** Signed intensity for the on-canvas indicator: -1 (top edge) .. 1 (bottom), 0 = idle. */
     var onEdgeScrollIndicator: ((Float) -> Unit)? = null
+    /** Paginated mode: holding the pen at an edge past the page end turns the page. */
+    var onEdgePageFlip: ((Int) -> Unit)? = null
+    private var edgeScrollDepth = 0.0
+    private var edgeLimitSinceMs = 0L
+    private var lastEdgeFlipMs = 0L
     private var edgeScrollVel = 0.0 // signed scroll velocity, viewport px/s (+ = toward the end)
     private var edgeScrolling = false
     private var lastEdgeScrollMs = 0L
@@ -747,6 +752,7 @@ var onMouseAction: ((String) -> Unit)? = null
             (EDGE_SCROLL_MAX_DP_S - EDGE_SCROLL_MIN_DP_S) * depth * depth) *
             hoverEdgeScrollSpeedFactor
         edgeScrollVel = direction * speedDp * density
+        edgeScrollDepth = depth
         onEdgeScrollIndicator?.invoke((direction * depth).toFloat())
         if (!edgeScrolling) {
             edgeScrolling = true
@@ -758,6 +764,8 @@ var onMouseAction: ((String) -> Unit)? = null
 
     private fun stopEdgeScroll() {
         edgeScrollVel = 0.0
+        edgeScrollDepth = 0.0
+        edgeLimitSinceMs = 0L
         onEdgeScrollIndicator?.invoke(0f)
         if (edgeScrolling) {
             edgeScrolling = false
@@ -771,7 +779,20 @@ var onMouseAction: ((String) -> Unit)? = null
         val now = frameTimeNanos / 1_000_000L
         val dt = ((now - lastEdgeScrollMs).coerceIn(1L, 40L)) / 1000.0
         lastEdgeScrollMs = now
+        val beforeY = state.scrollY
         state.scrollBy(0.0, edgeScrollVel * dt)
+        // Paginated mode: the scroll clamps at the page end, so holding the pen deep in
+        // the band there turns the page instead (once, then a cooldown).
+        if (!state.verticalScroll && state.scrollY == beforeY && edgeScrollDepth > 0.55) {
+            if (edgeLimitSinceMs == 0L) edgeLimitSinceMs = now
+            if (now - edgeLimitSinceMs > 450L && now - lastEdgeFlipMs > 900L) {
+                lastEdgeFlipMs = now
+                edgeLimitSinceMs = now
+                onEdgePageFlip?.invoke(if (edgeScrollVel > 0) 1 else -1)
+            }
+        } else {
+            edgeLimitSinceMs = 0L
+        }
         onViewChanged()
         requestRender()
         choreographer.postFrameCallback(edgeScrollFrame)

@@ -2797,6 +2797,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             else -> 1.5
         }
         controller.onEdgeScrollIndicator = { v -> if (edgeScrollIndicator != v) edgeScrollIndicator = v }
+        controller.onEdgePageFlip = { dir -> if (dir > 0) nextPage() else prevPage() }
         controller.mouseRightButton = p.mouseRightButton
 controller.mouseMiddleButton = p.mouseMiddleButton
 controller.onMouseAction = { act -> dispatchTapGesture(act) }

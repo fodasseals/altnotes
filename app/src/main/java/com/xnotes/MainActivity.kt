@@ -966,9 +966,21 @@ private fun EditorScreen(
     // A DOCKED keyboard lifts only the open panes (the bottom format bar rides right above it) and
     // the snackbar; Home stays put and the keyboard slides over it. A floating keyboard reports no
     // inset. Insets are consumed below so inner imePadding only adds what the bars don't cover.
-        val documentTabs = androidx.compose.runtime.remember { com.xnotes.ui.DocumentTabBarState() }
+        // Tabs restore across launches. Only the opened document's own URI ever becomes a
+        // tab (via currentUri below): registering the explorer's raw pick here used to add
+        // a second tab for the source PDF, and tapping it re-imported the PDF, minting a
+        // duplicate note and yet another tab every time.
+        val tabPrefs = androidx.compose.runtime.remember {
+            context.getSharedPreferences("altnotes_tabs", android.content.Context.MODE_PRIVATE)
+        }
+        val documentTabs = androidx.compose.runtime.remember {
+            com.xnotes.ui.DocumentTabBarState().apply { restore(tabPrefs.getString("tabs", null)) }
+        }
         androidx.compose.runtime.LaunchedEffect(editor.currentUri) {
             editor.currentUri?.let { documentTabs.openOrFocus(it) }
+        }
+        androidx.compose.runtime.LaunchedEffect(documentTabs.tabs.toList(), documentTabs.activeUri) {
+            tabPrefs.edit().putString("tabs", documentTabs.serialize()).apply()
         }
         val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
 
@@ -976,7 +988,11 @@ private fun EditorScreen(
             com.xnotes.ui.LocalDocumentTabs provides documentTabs,
             com.xnotes.ui.LocalSelectDocumentTab provides { uri ->
                 documentTabs.activeUri = uri
-                guarded(editor) { openTreeFile(uri) }
+                // Tapping the tab already open must not reload (or re-import) it.
+                val current = editor.currentUri
+                if (current == null || !editor.isSameDocument(current, uri)) {
+                    guarded(editor) { openTreeFile(uri) }
+                }
             },
             com.xnotes.ui.LocalCloseDocumentTab provides { uri ->
                 val wasActive = documentTabs.activeUri == uri
@@ -1012,7 +1028,6 @@ Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(content
                 },
                 onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
                     onOpenFile = { uri ->
-                        documentTabs.openOrFocus(uri)
                         guarded(editor) { openTreeFile(uri) }
                     },
                 onPickRoot = { pickRootLauncher.launch(null) },
