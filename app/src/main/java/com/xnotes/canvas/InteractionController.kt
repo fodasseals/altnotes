@@ -310,6 +310,13 @@ var onMouseAction: ((String) -> Unit)? = null
     private var lastFlingMs = 0L
     private val flingFrame = Choreographer.FrameCallback { frameTimeNanos -> stepFling(frameTimeNanos) }
 
+    // HOVER EDGE SCROLL: a stylus hovering (no contact) near the top/bottom edge of the
+    // canvas scrolls the document, faster the closer the pen gets to the edge.
+    private var edgeScrollVel = 0.0 // signed scroll velocity, viewport px/s (+ = toward the end)
+    private var edgeScrolling = false
+    private var lastEdgeScrollMs = 0L
+    private val edgeScrollFrame = Choreographer.FrameCallback { frameTimeNanos -> stepEdgeScroll(frameTimeNanos) }
+
     // Animate the incoming spread from the side after a paginated swipe.
     private var pageFlipAnimating = false
     private var pageFlipStartMs = 0L
@@ -681,7 +688,8 @@ var onMouseAction: ((String) -> Unit)? = null
     }
 
     fun onHover(e: MotionEvent): Boolean {
-        if (handleHoverAction(e)) return true
+        if (handleHoverAction(e)) { stopEdgeScroll(); return true }
+        updateEdgeScroll(e)
         if (hoverConnect(e)) return true
         if (tool == Tool.INSERT_SPACE && mode == PointerMode.IDLE) {
             val gone = e.actionMasked == MotionEvent.ACTION_HOVER_EXIT
@@ -698,6 +706,67 @@ var onMouseAction: ((String) -> Unit)? = null
         }
         requestRender()
         return true
+    }
+
+    /**
+     * Hover edge scroll: while the stylus hovers without touching inside the band along the
+     * top or bottom edge of the clear canvas area, scroll toward that edge. Speed grows
+     * quadratically as the pen approaches the edge, so the outer part of the band creeps
+     * and the edge itself moves fast. Leaving the band, lifting the pen away, touching down
+     * or arming the insert-space tool stops it.
+     */
+    private fun updateEdgeScroll(e: MotionEvent) {
+        val toolType = e.getToolType(0)
+        val penHovering = (toolType == MotionEvent.TOOL_TYPE_STYLUS ||
+            toolType == MotionEvent.TOOL_TYPE_ERASER) &&
+            e.actionMasked != MotionEvent.ACTION_HOVER_EXIT
+        if (!penHovering || mode != PointerMode.IDLE || tool == Tool.INSERT_SPACE ||
+            state.viewportH == 0 || (state.zoomLocked && zoomLockPan == "none")
+        ) {
+            stopEdgeScroll()
+            return
+        }
+        val density = state.devicePxPerDp
+        val band = EDGE_SCROLL_BAND_DP * density
+        val top = state.insetTop
+        val bottom = state.viewportH - state.insetBottom
+        if (bottom - top <= band * 2) { stopEdgeScroll(); return }
+        val y = e.y.toDouble()
+        // Depth into the band: 0 at its inner limit, 1 at the edge itself.
+        val (direction, depth) = when {
+            y < top + band -> -1.0 to ((top + band - y) / band).coerceIn(0.0, 1.0)
+            y > bottom - band -> 1.0 to ((y - (bottom - band)) / band).coerceIn(0.0, 1.0)
+            else -> { stopEdgeScroll(); return }
+        }
+        val speedDp = EDGE_SCROLL_MIN_DP_S +
+            (EDGE_SCROLL_MAX_DP_S - EDGE_SCROLL_MIN_DP_S) * depth * depth
+        edgeScrollVel = direction * speedDp * density
+        if (!edgeScrolling) {
+            edgeScrolling = true
+            stopFling()
+            lastEdgeScrollMs = System.nanoTime() / 1_000_000L
+            choreographer.postFrameCallback(edgeScrollFrame)
+        }
+    }
+
+    private fun stopEdgeScroll() {
+        edgeScrollVel = 0.0
+        if (edgeScrolling) {
+            edgeScrolling = false
+            choreographer.removeFrameCallback(edgeScrollFrame)
+        }
+    }
+
+    private fun stepEdgeScroll(frameTimeNanos: Long) {
+        if (!edgeScrolling) return
+        if (edgeScrollVel == 0.0 || mode != PointerMode.IDLE) { stopEdgeScroll(); return }
+        val now = frameTimeNanos / 1_000_000L
+        val dt = ((now - lastEdgeScrollMs).coerceIn(1L, 40L)) / 1000.0
+        lastEdgeScrollMs = now
+        state.scrollBy(0.0, edgeScrollVel * dt)
+        onViewChanged()
+        requestRender()
+        choreographer.postFrameCallback(edgeScrollFrame)
     }
 
     /** Drive the side-button tool (eraser/pan) off the hover stream while the button is held and
@@ -5085,6 +5154,11 @@ val effectiveTool: Tool = when {
         const val FLING_FRICTION = 2.5 // higher = stops sooner; lower = floatier
         const val FLING_MIN_START = 120.0 // minimum flick velocity to start a glide
         const val FLING_MIN_STOP = 24.0 // velocity at which the glide ends
+
+        // Hover edge scroll tuning: band depth from each edge, and the speed range across it.
+        const val EDGE_SCROLL_BAND_DP = 56.0
+        const val EDGE_SCROLL_MIN_DP_S = 60.0 // creeping at the band's inner limit
+        const val EDGE_SCROLL_MAX_DP_S = 900.0 // full speed with the pen at the edge itself
 
         // Elastic overscroll tuning (pull past the bottom end to add a page).
         const val OVERSCROLL_RESIST = 0.5 // fraction of past-end finger travel that becomes stretch (tighter < 1)

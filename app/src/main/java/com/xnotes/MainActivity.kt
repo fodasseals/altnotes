@@ -979,8 +979,16 @@ private fun EditorScreen(
                 guarded(editor) { openTreeFile(uri) }
             },
             com.xnotes.ui.LocalCloseDocumentTab provides { uri ->
-                documentTabs.close(uri)?.let { nextUri ->
-                    guarded(editor) { openTreeFile(nextUri) }
+                val wasActive = documentTabs.activeUri == uri
+                val nextUri = documentTabs.close(uri)
+                when {
+                    nextUri != null -> guarded(editor) { openTreeFile(nextUri) }
+                    // Closing the last open tab lands back on the explorer.
+                    wasActive -> {
+                        documentTabs.activeUri = null
+                        backstageView = com.xnotes.ui.BackstageView.HOME
+                        guardedAll { editor.goHomeAll() }
+                    }
                 }
             },
         ) {
@@ -1188,33 +1196,6 @@ onOpenBackstage = {
             documentTabs.activeUri = null
         }
     }
-
-    if (editor.noteOpen && !fullscreen) {
-        com.xnotes.ui.DocumentTabsBar(
-            tabState = documentTabs,
-            onSelectTab = { uri ->
-                documentTabs.activeUri = uri
-                guarded(editor) { openTreeFile(uri) }
-            },
-            onCloseTab = { uri ->
-                val nextUri = documentTabs.close(uri)
-                if (nextUri != null) {
-                    guarded(editor) { openTreeFile(nextUri) }
-                } else {
-                    documentTabs.activeUri = null
-                    backstageView = com.xnotes.ui.BackstageView.HOME
-                    guardedAll { editor.goHomeAll() }
-                }
-            },
-            onOpenExplorer = {
-                documentTabs.activeUri = null
-                backstageView = com.xnotes.ui.BackstageView.HOME
-                guardedAll { editor.goHomeAll() }
-            },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
-    }
-
 
 }
 }
@@ -1596,6 +1577,25 @@ private fun EditorPane(
                         .fillMaxWidth()
                         .height(2.dp)
                         .background((if (focused) palette.accent else palette.border).toComposeColor()),
+                )
+            }
+            // Document tabs ride above the toolbar while a document is open, and hide in
+            // in-app fullscreen. (The window fullscreen flag is always on; inAppFullscreen
+            // is the one the toolbar toggle drives.)
+            val tabState = com.xnotes.ui.LocalDocumentTabs.current
+            if (editor.pane == com.xnotes.ui.Pane.PRIMARY && editor.noteOpen &&
+                !editor.inAppFullscreen && tabState != null && tabState.tabs.isNotEmpty()
+            ) {
+                val onSelectTab = com.xnotes.ui.LocalSelectDocumentTab.current
+                val onCloseTab = com.xnotes.ui.LocalCloseDocumentTab.current
+                com.xnotes.ui.DocumentTabsBar(
+                    tabState = tabState,
+                    onSelectTab = onSelectTab,
+                    onCloseTab = onCloseTab,
+                    inline = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(palette.surface.toComposeColor()),
                 )
             }
             if (editor.canvasOpen) {
