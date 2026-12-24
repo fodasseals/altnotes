@@ -246,7 +246,7 @@ fun DocumentTabsBar(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        modifier = Modifier.weight(1f),
                     )
                     Box(
                         modifier = Modifier
@@ -330,6 +330,9 @@ fun DocumentTabsBar(
     }
 }
 
+/** Pinned tabs are told apart by colour alone — a deep teal no other tab uses. */
+private val pinnedColor = androidx.compose.ui.graphics.Color(0xFF14B8A6)
+
 /** A small mark telling the document kind apart at a glance in the tab strip. */
 private fun tabGlyph(uri: String): String {
     val lower = uri.lowercase()
@@ -371,14 +374,12 @@ fun TitleTabsStrip(
         val stripWidth = maxWidth
         val spacing = 5.dp
         val plusWidth = 30.dp
-        val pinnedWidth = 46.dp
-        val pinnedCount = tabs.count { it.pinned }
-        val count = (tabs.size - pinnedCount).coerceAtLeast(1)
-        // Every unpinned tab gets an equal share of what's left after the "+" and the
-        // pinned tabs; the share is capped wide for few tabs and floored so titles stay
-        // recognisable, scrolling past that.
-        val tabWidth = ((stripWidth - plusWidth - spacing - (pinnedWidth + spacing) * pinnedCount.toFloat()) / count - spacing)
-            .coerceIn(64.dp, 190.dp)
+        val count = tabs.size.coerceAtLeast(1)
+        // Every tab gets an equal share of what's left after the "+"; the share is capped
+        // wide for few tabs and floored generously so titles never shrink to a stub —
+        // past that floor the strip scrolls sideways instead.
+        val tabWidth = ((stripWidth - plusWidth - spacing) / count - spacing)
+            .coerceIn(150.dp, 210.dp)
         var menuFor by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(active, tabWidth, maxWidth, tabs.size) {
@@ -411,13 +412,23 @@ fun TitleTabsStrip(
                     Box {
                     Row(
                         modifier = Modifier
-                            .width(if (tab.pinned) pinnedWidth else tabWidth)
+                            .width(tabWidth)
                             .height(30.dp)
                             .clip(shape)
-                            .background(if (selected) accent.copy(alpha = 0.22f) else border.copy(alpha = 0.16f))
+                            .background(
+                                when {
+                                    tab.pinned -> pinnedColor.copy(alpha = if (selected) 0.5f else 0.32f)
+                                    selected -> accent.copy(alpha = 0.22f)
+                                    else -> border.copy(alpha = 0.16f)
+                                },
+                            )
                             .border(
-                                width = if (selected) 1.dp else 0.6.dp,
-                                color = if (selected) accent else border.copy(alpha = 0.5f),
+                                width = if (selected || tab.pinned) 1.dp else 0.6.dp,
+                                color = when {
+                                    tab.pinned -> pinnedColor
+                                    selected -> accent
+                                    else -> border.copy(alpha = 0.5f)
+                                },
                                 shape = shape,
                             )
                             .combinedClickable(
@@ -427,25 +438,25 @@ fun TitleTabsStrip(
                                 },
                                 onLongClick = { menuFor = tab.uri },
                             )
-                            .padding(start = if (tab.pinned) 4.dp else 10.dp, end = 4.dp),
+                            .padding(start = 10.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = if (tab.pinned) "📌" else tabGlyph(tab.uri),
+                            text = tabGlyph(tab.uri),
                             fontSize = 11.sp,
                             maxLines = 1,
                         )
-                        if (!tab.pinned) Text(
+                        Text(
                             text = tab.title,
                             color = if (selected) text else text.copy(alpha = 0.72f),
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f),
                         )
-                        if (!tab.pinned) Box(
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.Top)
                                 .clip(RoundedCornerShape(4.dp))
