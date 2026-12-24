@@ -988,9 +988,11 @@ private fun EditorScreen(
             com.xnotes.ui.LocalDocumentTabs provides documentTabs,
             com.xnotes.ui.LocalSelectDocumentTab provides { uri ->
                 documentTabs.activeUri = uri
-                // Tapping the tab already open must not reload (or re-import) it.
+                // Tapping the tab already open must not reload (or re-import) it — but
+                // from the explorer the document sits closed behind it, so the tap must
+                // bring it back even when it is still the "current" one.
                 val current = editor.currentUri
-                if (current == null || !editor.isSameDocument(current, uri)) {
+                if (current == null || !editor.noteOpen || !editor.isSameDocument(current, uri)) {
                     guarded(editor) { openTreeFile(uri) }
                 }
             },

@@ -222,10 +222,20 @@ fun DocumentTabsBar(
                         .height(28.dp)
                         .widthIn(min = 84.dp, max = 190.dp)
                         .clip(shape)
-                        .background(if (selected) accent.copy(alpha = 0.22f) else border.copy(alpha = 0.16f))
+                        .background(
+                            when {
+                                tab.pinned -> pinnedColor.copy(alpha = if (selected) 0.5f else 0.32f)
+                                selected -> accent.copy(alpha = 0.22f)
+                                else -> border.copy(alpha = 0.16f)
+                            },
+                        )
                         .border(
-                            width = if (selected) 1.dp else 0.6.dp,
-                            color = if (selected) accent else border.copy(alpha = 0.5f),
+                            width = if (selected || tab.pinned) 1.dp else 0.6.dp,
+                            color = when {
+                                tab.pinned -> pinnedColor
+                                selected -> accent
+                                else -> border.copy(alpha = 0.5f)
+                            },
                             shape = shape,
                         )
                         .clickable {
@@ -246,9 +256,10 @@ fun DocumentTabsBar(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
-                    Box(
+                    if (!tab.pinned) Box(
                         modifier = Modifier
                             .align(Alignment.Top)
                             .clip(RoundedCornerShape(4.dp))
@@ -401,6 +412,7 @@ fun TitleTabsStrip(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (tabs.size == 1) Spacer(Modifier.width(plusWidth + spacing))
                 tabs.forEach { tab ->
                     val selected = tab.uri == active
                     val shape = RoundedCornerShape(
@@ -454,9 +466,10 @@ fun TitleTabsStrip(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.weight(1f),
                         )
-                        Box(
+                        if (!tab.pinned) Box(
                             modifier = Modifier
                                 .align(Alignment.Top)
                                 .clip(RoundedCornerShape(4.dp))
@@ -490,7 +503,17 @@ fun TitleTabsStrip(
                         )
                         DropdownMenuItem(
                             text = { Text("Fechar as outras abas") },
-                            onClick = { menuFor = null; tabState.closeOthers(tab.uri) },
+                            onClick = {
+                                menuFor = null
+                                val wasActive = tabState.activeUri
+                                tabState.closeOthers(tab.uri)
+                                if (wasActive != null && wasActive != tab.uri &&
+                                    tabState.tabs.none { it.uri == wasActive }
+                                ) {
+                                    tabState.activeUri = tab.uri
+                                    onSelectTab(tab.uri)
+                                }
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text("Fechar aba") },
