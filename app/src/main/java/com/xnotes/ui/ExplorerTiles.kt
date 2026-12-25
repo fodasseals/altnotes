@@ -360,6 +360,8 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
                 .clip(shape).border(if (selected || code != null) 2.5.dp else 1.dp, if (selected) accent else (code ?: palette.border.toComposeColor()), shape),
         ) {
             EntryThumb(b.editor, e, b.view.thumb, Modifier.fillMaxSize())
+            // The colour label's diagonal hatch rides over the thumbnail, as on folders.
+            if (code != null) Box(Modifier.fillMaxSize().colorHatch(code))
             if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
             ThumbBadges(b, e)
             if (b.showReadingProgress) {
@@ -549,7 +551,10 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
                 Icon(kindIcon(kind), null, tint = code ?: dim, modifier = Modifier.size(if (compact) 17.dp else 22.dp))
             }
         } else {
-            EntryThumb(b.editor, e, ThumbShape.TOP, Modifier.size(box).clip(shape).border(1.dp, palette.border.toComposeColor(), shape))
+            Box(Modifier.size(box).clip(shape).border(1.dp, code ?: palette.border.toComposeColor(), shape)) {
+                EntryThumb(b.editor, e, ThumbShape.TOP, Modifier.fillMaxSize())
+                if (code != null) Box(Modifier.fillMaxSize().colorHatch(code))
+            }
         }
         Row(Modifier.weight(1f).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f, fill = false)) {
@@ -612,6 +617,7 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
                 if (pages > 1) Box(Modifier.offset(4.dp, 4.dp).size(pageW, pageH).clip(sheet).background(palette.paper.toComposeColor()).border(1.dp, edge, sheet))
                 Box(Modifier.offset(0.dp, 8.dp).size(pageW, pageH).clip(sheet).border(if (selected) 2.dp else 1.dp, edge, sheet)) {
                     ThumbImage(img, whole = true, Modifier.fillMaxSize())
+                    if (code != null) Box(Modifier.fillMaxSize().colorHatch(code))
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
                 }
@@ -656,6 +662,7 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
     ) {
         Box(Modifier.size(side).clip(shape).border(if (selected) 2.dp else 1.dp, if (selected) palette.accent.toComposeColor() else (code ?: palette.border.toComposeColor()), shape)) {
             EntryThumb(b.editor, e, ThumbShape.TOP, Modifier.fillMaxSize())
+            if (code != null) Box(Modifier.fillMaxSize().colorHatch(code))
             if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
             if (b.view.showKind) {
                 val kind = b.kind(e)

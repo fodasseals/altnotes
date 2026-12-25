@@ -1197,6 +1197,9 @@ fun ViewMenuPopup(editor: Editor, onDismiss: () -> Unit) {
 
             Spacer(Modifier.size(10.dp))
             StyleCaption(stringResource(R.string.caption_pen_hover_scroll))
+            ToggleRow(stringResource(R.string.pref_finger_draws), editor.fingerDraws) {
+                editor.setFingerDrawsPref(it)
+            }
             ToggleRow(stringResource(R.string.caption_pen_hover_scroll_edges), editor.hoverEdgeScroll) {
                 editor.setHoverEdgeScrollPref(it, editor.hoverEdgeScrollSpeed)
             }

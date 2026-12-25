@@ -2812,6 +2812,9 @@ controller.onMouseAction = { act -> dispatchTapGesture(act) }
     }
 
     /** Hover edge scroll (pen hovering at the canvas edges), toggled in the View menu. */
+    private var lastViewSaveMs = 0L
+    var fingerDraws by mutableStateOf(settings.prefs.fingerDraws)
+        private set
     var hoverEdgeScroll by mutableStateOf(settings.prefs.hoverEdgeScroll)
         private set
     var hoverEdgeScrollSpeed by mutableStateOf(settings.prefs.hoverEdgeScrollSpeed)
@@ -2821,6 +2824,16 @@ controller.onMouseAction = { act -> dispatchTapGesture(act) }
     var edgeScrollIndicator by mutableStateOf(0f)
 
     /** Set the hover edge-scroll preference, applying it to both panes and persisting it. */
+        /** Finger drawing on/off, applied to both panes and persisted. */
+    fun setFingerDrawsPref(on: Boolean) {
+        settings = settings.copy(prefs = settings.prefs.copy(fingerDraws = on))
+        settingsRepo.save(settings)
+        listOfNotNull(this, sibling).forEach { editor ->
+            editor.fingerDraws = on
+            editor.controller.fingerDraws = on
+        }
+    }
+
     fun setHoverEdgeScrollPref(on: Boolean, speed: String) {
         settings = settings.copy(
             prefs = settings.prefs.copy(hoverEdgeScroll = on, hoverEdgeScrollSpeed = speed),
@@ -3068,6 +3081,13 @@ controller.onMouseAction = { act -> dispatchTapGesture(act) }
         if (!canvasTouched) settlePdfTextMenu()
         zoomPercent = (state.zoom * 100).roundToInt()
         pageIndex = state.currentPageIndex()
+        // Keep the remembered view fresh while reading, so reopening (even after the
+        // app was killed) lands back on this page and zoom — not just on a clean exit.
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastViewSaveMs > 2000L) {
+            lastViewSaveMs = nowMs
+            saveViewState()
+        }
         state.document.path?.let { path ->
             docMeta.updateLastPage(documentKey(path), pageIndex, state.document.pages.size, hasPdf)
         }
